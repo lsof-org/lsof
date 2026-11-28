@@ -476,8 +476,8 @@ enum lsof_error lsof_logic_and(struct lsof_context *ctx);
  *
  * You can call this function multiple times to add more search conditions.
  *
- * \return LSOF_ERROR_INVALID_ARGUMENT if ctx is NULL or frozen, command is
- * both included and excluded, or command exceeds the system's supported length
+ * \return LSOF_ERROR_INVALID_ARGUMENT if ctx is NULL or frozen, command is NULL
+ * or both included and excluded, or command exceeds the system's supported length
  *
  * \since API version 1
  */
