@@ -57,6 +57,9 @@
 #    include <grp.h>
 #    include <time.h>
 #    include <sys/socket.h>
+#    include <sys/vnode.h>
+#    include <sys/tihdr.h>
+#    include <inet/tcp.h>
 #    include <sys/un.h>
 #    include <sys/wait.h>
 #    include <netinet/in.h>
@@ -88,48 +91,6 @@ typedef uint32_t minor_t;
 #    define GET_MAJ_DEV(d) ((major_t)((d) >> L_BITSMINOR & L_MAXMAJ))
 #    define GET_MIN_DEV(d) ((minor_t)((d) & L_MAXMIN))
 
-/* TCP/TPI state values from the Solaris networking headers. */
-#    define TCPS_CLOSED 0
-#    define TCPS_IDLE 1
-#    define TCPS_BOUND 2
-#    define TCPS_LISTEN 3
-#    define TCPS_SYN_SENT 4
-#    define TCPS_SYN_RCVD 5
-#    define TCPS_ESTABLISHED 6
-#    define TCPS_CLOSE_WAIT 7
-#    define TCPS_FIN_WAIT_1 8
-#    define TCPS_CLOSING 9
-#    define TCPS_LAST_ACK 10
-#    define TCPS_FIN_WAIT_2 11
-#    define TCPS_TIME_WAIT 12
-
-#    define TS_UNBND 0
-#    define TS_WACK_BREQ 1
-#    define TS_WACK_UREQ 2
-#    define TS_IDLE 3
-#    define TS_WACK_OPTREQ 4
-#    define TS_WACK_CREQ 5
-#    define TS_WCON_CREQ 6
-#    define TS_WRES_CIND 7
-#    define TS_WACK_CRES 8
-#    define TS_DATA_XFER 9
-#    define TS_WIND_ORDREL 10
-#    define TS_WREQ_ORDREL 11
-#    define TS_WACK_DREQ6 12
-#    define TS_WACK_DREQ7 13
-#    define TS_WACK_DREQ9 14
-#    define TS_WACK_DREQ10 15
-#    define TS_WACK_DREQ11 16
-
-enum vtype {
-    VNON,
-    VREG,
-    VDIR,
-    VBLK,
-    VCHR,
-    VSOCK,
-    VFIFO
-};
 
 enum node_type {
     N_UNKN,
@@ -139,15 +100,6 @@ enum node_type {
     N_FIFO,
     N_STREAM,
     N_ANON_INODE
-};
-
-/*
- * Structure for Atria's MVFS nodes
- */
-
-struct mvfsnode {
-    unsigned long d1[6];
-    unsigned long m_ino; /* node number */
 };
 
 #    define COMP_P const void

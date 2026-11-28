@@ -37,6 +37,8 @@
 
 #include "common.h"
 
+#include "dsock.h"
+
 #include <limits.h>
 
 #include <dirent.h>
@@ -163,14 +165,66 @@ static void set_lock_from_proc(const char *path, struct lfile *lf,
     (void)close(fd);
 }
 
+struct sun_sockopts {
+    int have;
+    unsigned int opt;
+    int ltm;
+    int qlim;
+    unsigned long rbsz, sbsz;
+};
+
+/*
+ * fdinfo reports socket options as PR_SO_* bits, not SO_* bits.  Convert the
+ * bits that have a stable SO_* counterpart before storing them in lfile.
+ */
+static unsigned int fdinfo_socket_options(uint32_t bits) {
+    unsigned int options = 0;
+
+#if defined(PR_SO_DEBUG) && defined(SO_DEBUG)
+    if (bits & PR_SO_DEBUG)
+        options |= SO_DEBUG;
+#endif
+#if defined(PR_SO_REUSEADDR) && defined(SO_REUSEADDR)
+    if (bits & PR_SO_REUSEADDR)
+        options |= SO_REUSEADDR;
+#endif
+#if defined(PR_SO_REUSEPORT) && defined(SO_REUSEPORT)
+    if (bits & PR_SO_REUSEPORT)
+        options |= SO_REUSEPORT;
+#endif
+#if defined(PR_SO_KEEPALIVE) && defined(SO_KEEPALIVE)
+    if (bits & PR_SO_KEEPALIVE)
+        options |= SO_KEEPALIVE;
+#endif
+#if defined(PR_SO_DONTROUTE) && defined(SO_DONTROUTE)
+    if (bits & PR_SO_DONTROUTE)
+        options |= SO_DONTROUTE;
+#endif
+#if defined(PR_SO_BROADCAST) && defined(SO_BROADCAST)
+    if (bits & PR_SO_BROADCAST)
+        options |= SO_BROADCAST;
+#endif
+#if defined(PR_SO_OOBINLINE) && defined(SO_OOBINLINE)
+    if (bits & PR_SO_OOBINLINE)
+        options |= SO_OOBINLINE;
+#endif
+#if defined(PR_SO_DGRAM_ERRIND) && defined(SO_DGRAM_ERRIND)
+    if (bits & PR_SO_DGRAM_ERRIND)
+        options |= SO_DGRAM_ERRIND;
+#endif
+    return (options);
+}
+
 static int read_fdinfo(const char *p, prfdinfo_t *fi, int *socktype,
                        char *path, size_t pathlen, unsigned char *sn,
-                       size_t *snl, unsigned char *pn, size_t *pnl) {
+                       size_t *snl, unsigned char *pn, size_t *pnl,
+                       struct sun_sockopts *so) {
     int fd, n;
     size_t off;
 
     *snl = *pnl = 0;
     path[0] = '\0';
+    memset(so, 0, sizeof(*so));
     if ((fd = open(p, O_RDONLY)) < 0)
         return (1);
     n = (int)read(fd, fi, PR_FDINFO_LEN_MAX);
@@ -225,6 +279,52 @@ static int read_fdinfo(const char *p, prfdinfo_t *fi, int *socktype,
         case PR_SOCKOPT_TCP_CONGESTION:
             *socktype = SOCK_STREAM;
             break;
+        case PR_SOCKOPTS_BOOL_OPTS:
+            if (dlen >= sizeof(uint32_t)) {
+                uint32_t o;
+                memcpy(&o, data, sizeof(o));
+                so->opt = fdinfo_socket_options(o);
+                so->have = 1;
+            }
+            break;
+        case PR_SOCKOPT_LINGER:
+            if (dlen >= sizeof(struct linger)) {
+                struct linger l;
+                memcpy(&l, data, sizeof(l));
+                so->ltm = (int)l.l_linger;
+#if defined(SO_LINGER)
+                if (l.l_onoff)
+                    so->opt |= SO_LINGER;
+#endif
+                so->have = 1;
+            }
+            break;
+        case PR_SOCKOPT_SNDBUF:
+            if (dlen >= sizeof(int)) {
+                int v;
+                memcpy(&v, data, sizeof(v));
+                so->sbsz = (unsigned long)v;
+                so->have = 1;
+            }
+            break;
+        case PR_SOCKOPT_RCVBUF:
+            if (dlen >= sizeof(int)) {
+                int v;
+                memcpy(&v, data, sizeof(v));
+                so->rbsz = (unsigned long)v;
+                so->have = 1;
+            }
+            break;
+#if defined(PR_SOCKOPT_LISTENQLIMIT)
+        case PR_SOCKOPT_LISTENQLIMIT:
+            if (dlen >= sizeof(int)) {
+                int v;
+                memcpy(&v, data, sizeof(v));
+                so->qlim = (int)v;
+                so->have = 1;
+            }
+            break;
+#endif
         default:
             break;
         }
@@ -234,6 +334,50 @@ static int read_fdinfo(const char *p, prfdinfo_t *fi, int *socktype,
         off += adv;
     }
     return (0);
+}
+
+static int state_selected(struct lsof_context *ctx, struct lfile *lf) {
+#if defined(HASTCPUDPSTATE)
+    int i, n, off;
+    int tx = (lf->lts.type == 1);
+    unsigned char *inc = tx ? UdpStI : TcpStI;
+    unsigned char *exc = tx ? UdpStX : TcpStX;
+    int inn = tx ? UdpStIn : TcpStIn;
+    int excn = tx ? UdpStXn : TcpStXn;
+
+    if (!inn && !excn)
+        return (1);
+    if (lf->lts.type < 0)
+        return (1);
+    if (lf->lts.type == 0) {
+        if (lf->lts.state.i == INT_MIN)
+            return (0);
+        i = lf->lts.state.i;
+        off = TcpStOff;
+        n = TcpNstates;
+    } else {
+        if (lf->lts.state.ui == (unsigned)-1)
+            return (0);
+        i = (int)lf->lts.state.ui;
+        off = UdpStOff;
+        n = UdpNstates;
+    }
+    i += off;
+    if (i < 0 || i >= n)
+        return (0);
+    if (exc && exc[i])
+        return (0);
+    if (inn) {
+        if (!inc || !inc[i])
+            return (0);
+        inc[i] = 2;
+    }
+    return (1);
+#else
+    (void)ctx;
+    (void)lf;
+    return (1);
+#endif
 }
 
 static void process_fdinfo(struct lsof_context *ctx, int pid, int fd,
@@ -249,9 +393,10 @@ static void process_fdinfo(struct lsof_context *ctx, int pid, int fd,
     ssize_t r;
     int has_sock, has_peer;
     int sock_type;
+    struct sun_sockopts so;
 
     if (read_fdinfo(fipath, fi, &sock_type, path, sizeof(path), sock, &sl,
-                    peer, &pl))
+                    peer, &pl, &so))
         return;
     has_sock = has_peer = 0;
     unixpath[0] = '\0';
@@ -352,9 +497,51 @@ static void process_fdinfo(struct lsof_context *ctx, int pid, int fd,
                 Lf->lts.type = 1;
             } else
                 Lf->lts.type = 1;
-            /* procfs does not expose TCP/UDP state. */
-            Lf->lts.state.i = -1;
+            /*
+             * The procfs fdinfo API does not expose TCP state.  Supplement
+             * it from the userland MIB2 stream, keyed by PID and endpoints.
+             */
+            Lf->lts.state.i = INT_MIN;
             Lf->lts.state.ui = (unsigned)-1;
+            if ((Lf->li[0].af == AF_INET || Lf->li[0].af == AF_INET6)) {
+                const struct sun_sockstate *ss;
+                const void *la = Lf->li[0].af == AF_INET
+                                     ? (const void *)&Lf->li[0].ia.a4
+                                     : (const void *)&Lf->li[0].ia.a6;
+                const void *fa = (Lf->li[1].af == AF_INET)
+                                     ? (const void *)&Lf->li[1].ia.a4
+                                     : (Lf->li[1].af == AF_INET6)
+                                           ? (const void *)&Lf->li[1].ia.a6
+                                           : (const void *)NULL;
+                ss = sun_sockstate_find(pid, Lf->li[0].af, la,
+                                        (int)Lf->li[0].p, fa,
+                                        (int)Lf->li[1].p);
+                if (ss) {
+                    if (Lf->lts.type == 0) {
+                        Lf->lts.state.i = ss->state;
+                        Lf->lts.rq = ss->rq;
+                        Lf->lts.sq = ss->sq;
+                        Lf->lts.rqs = Lf->lts.sqs = 1;
+                        Lf->lts.rw = ss->rw;
+                        Lf->lts.ww = ss->ww;
+                        Lf->lts.rws = Lf->lts.wws = 1;
+                    } else
+                        Lf->lts.state.ui = (unsigned)ss->state;
+                    if (ss->mss) {
+                        Lf->lts.mss = ss->mss;
+                        Lf->lts.msss = 1;
+                    }
+                }
+            }
+            if (so.have) {
+                Lf->lts.opt = so.opt;
+                Lf->lts.ltm = so.ltm;
+                Lf->lts.qlim = so.qlim;
+                Lf->lts.rbsz = so.rbsz;
+                Lf->lts.sbsz = so.sbsz;
+                Lf->lts.pqlens = Lf->lts.qlens = Lf->lts.qlims = 1;
+                Lf->lts.rbszs = Lf->lts.sbszs = 1;
+            }
             if (Selflags & SELNET) {
                 int family_ok = !FnetTy ||
                                 (FnetTy == 4 && Lf->li[0].af == AF_INET) ||
@@ -380,6 +567,8 @@ static void process_fdinfo(struct lsof_context *ctx, int pid, int fd,
             }
         }
     }
+    if (!state_selected(ctx, Lf))
+        Lf->sf = 0;
     if (Lf && Lf->sf)
         link_lfile(ctx);
 }
@@ -537,16 +726,6 @@ int enter_zone_arg(struct lsof_context *ctx, char *zn) {
 void gather_proc_info(struct lsof_context *ctx) {
     DIR *pd, *fdd;
 
-#if defined(HASTCPUDPSTATE)
-    if (TcpStIn || UdpStIn || TcpStXn || UdpStXn) {
-        (void)fprintf(stderr,
-                      "%s: -s TCP/UDP state selection is unavailable with "
-                      "the Solaris procfs backend\n",
-                      Pn);
-        Error(ctx);
-    }
-#endif
-
     struct dirent *dp, *fdp;
     psinfo_t ps;
     char path[MAXPATHLEN + 1];
@@ -559,6 +738,8 @@ void gather_proc_info(struct lsof_context *ctx) {
     int zh;
     znhash_t *zp;
 #endif
+
+    (void)sun_sockstate_load();
 
     if (!(pd = opendir(PROC_BASE))) {
         (void)fprintf(stderr, "%s: can't open %s: %s\n", Pn, PROC_BASE,
@@ -647,4 +828,5 @@ void gather_proc_info(struct lsof_context *ctx) {
         (void)closedir(fdd);
     }
     (void)closedir(pd);
+    sun_sockstate_free();
 }

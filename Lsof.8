@@ -360,6 +360,9 @@ components from the kernel's name cache.
 See the
 .B "KERNEL NAME CACHE"
 section for more information.
+.IP
+The Solaris procfs backend does not have a kernel DNLC and does not
+support this option.
 .TP \w'names'u+4
 .BI +d " s"
 causes
@@ -1205,6 +1208,9 @@ specifies a kernel name list file,
 in place of /vmunix, /mach, etc.
 .B \-k
 is not available under AIX on the IBM RISC/System 6000.
+.IP
+The Solaris procfs backend does not read kernel memory or kernel name
+lists and does not support this option.
 .TP \w'names'u+4
 .B \-l
 inhibits the conversion of user ID numbers to login names.
@@ -1249,6 +1255,9 @@ in place of
 or
 .I /dev/mem
 \&\- e.g., a crash dump file.
+.IP
+The Solaris procfs backend does not use kernel memory and does not support
+the kernel memory form of this option.
 .IP
 The option form
 .B +m
@@ -2027,6 +2036,9 @@ to display isn't associated with open TCP, UDP or UDPLITE socket files.
 .HP \w'names'u+4
 \ \ \ \ Solaris 10 and above:
 .br
+The Solaris procfs backend does not support this option.  The following
+description applies to the legacy kernel backend.
+.IP
 This Solaris 10 and above option requests the reporting of cached
 paths for files that have been deleted \- i.e., removed with
 .IR rm (1)
@@ -2239,8 +2251,9 @@ versions):
 	AIX 4.1.4 (AFS 3.4a)
 	HP\-UX 9.0.5 (AFS 3.4a)
 	Linux 1.2.13 (AFS 3.3)
-	Solaris 2.[56] (AFS 3.4a)
 .fi
+.PP
+The Solaris procfs backend does not support AFS recognition.
 .PP
 It may recognize AFS files on other versions of these dialects,
 but has not been tested there.
@@ -2288,6 +2301,65 @@ Because AFS path lookups don't seem to participate in the
 kernel's name cache operations,
 .I lsof
 can't identify path name components for AFS files.
+.SH "SOLARIS PROCFS BACKEND"
+The Solaris dialect uses the procfs interface on Solaris 11 and illumos.
+It does not read kernel memory, and therefore does not require
+.BR /dev/kmem ,
+.BR libkvm ,
+.BR libctf ,
+or
+.BR libelf .
+.PP
+Process information is read from
+.IR /proc/<pid>/psinfo ,
+.IR /proc/<pid>/fd ,
+.IR /proc/<pid>/fdinfo ,
+and
+.IR /proc/<pid>/path .
+Zones are reported through
+.I psinfo_t.pr_zoneid
+and the
+.B \-z
+option.
+.PP
+TCP and UDP state, TCP queue and window values, and MSS are obtained
+from the userland MIB2 interface on
+.IR /dev/arp .
+If that interface is unavailable, socket state is reported as unknown.
+Socket options are taken from the subset exposed by
+.IR /proc/<pid>/fdinfo .
+.PP
+The following legacy kernel features are not supported by this backend:
+.PP
+.RS 4
+.IP \(bu 2
+AFS
+.IP \(bu 2
+VxFS-specific inode and path information
+.IP \(bu 2
+streams module and queue information
+.IP \(bu 2
+kernel DNLC and the
+.B \-C
+option
+.IP \(bu 2
+kernel name list/memory options
+.B \-k
+and
+.B \-m
+.IP \(bu 2
+the Solaris deleted-path
+.B \-X
+option
+.IP \(bu 2
+kernel file/vnode addresses and the corresponding field output
+.RE
+.PP
+Ordinary VxFS files remain visible through procfs path and
+.BR stat (2)
+information.
+NFS files are also handled through procfs; testing them requires an
+actual NFS mount.
 .SH SECURITY
 .I Lsof
 has three features that may cause security concerns.

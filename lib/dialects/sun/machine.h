@@ -379,6 +379,8 @@
  * on socket options (SO_* symbols), socket states (SS_* symbols) and TCP
  * options.
  */
+#    define HASSOOPT 1
+#    define HASTCPOPT 1
 
 
 /*
@@ -422,6 +424,13 @@
  */
 
 #    define HASTCPUDPSTATE 1
+
+/*
+ * The MIB2 TCP connection table provides queue and window values.
+ */
+
+#    define HASTCPTPIQ 1
+#    define HASTCPTPIW 1
 
 /*
  * HASTMPNODE is defined for those dialects that have tmpnodes.
