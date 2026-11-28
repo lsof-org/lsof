@@ -879,6 +879,7 @@ int enter_dir(struct lsof_context *ctx, /* context */
     MALLOC_S fpl = (MALLOC_S)0;
     MALLOC_S fpli = (MALLOC_S)0;
     struct stat sb;
+    struct sfile *sfp, *sfile_start = Sfile;
     /*
      * Check the directory path; reduce symbolic links; stat(2) it; make sure
      * it's really a directory.
@@ -1076,6 +1077,16 @@ int enter_dir(struct lsof_context *ctx, /* context */
                             }
                         }
                         continue;
+                    }
+                    /* Do not revisit directories recorded by this search. */
+                    if (descend && (sb.st_mode & S_IFMT) == S_IFDIR) {
+                        for (sfp = Sfile; sfp != sfile_start; sfp = sfp->next) {
+                            if (sfp->dev == sb.st_dev &&
+                                sfp->i == (INODETYPE)sb.st_ino)
+                                break;
+                        }
+                        if (sfp != sfile_start)
+                            continue;
                     }
                 } else
                     continue;
