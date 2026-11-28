@@ -28,6 +28,8 @@
  * dprint.c - Solaris CLI printing functions
  */
 
+#include <limits.h>
+
 #include "common.h"
 
 /*
@@ -48,8 +50,9 @@ void print_tcptpi(struct lsof_context *ctx, /* context */
         case 0: /* TCP */
             if (!TcpSt)
                 (void)build_IPstates(ctx);
-            if (Lf->lts.state.i < 0 ||
-                (i = Lf->lts.state.i + TcpStOff) >= TcpNstates) {
+            if (Lf->lts.state.i == INT_MIN ||
+                (i = Lf->lts.state.i + TcpStOff) < 0 ||
+                i >= TcpNstates) {
                 (void)snpf(sbuf, sizeof(sbuf), "UNKNOWN_TCP_STATE_%d",
                            Lf->lts.state.i);
                 cp = sbuf;
@@ -75,6 +78,196 @@ void print_tcptpi(struct lsof_context *ctx, /* context */
                 putchar('(');
                 (void)fputs(cp, stdout);
             }
+            ps++;
+        }
+    }
+
+    if (Ftcptpi & TCPTPI_QUEUES) {
+        if (Lf->lts.rqs) {
+            if (Ffield)
+                putchar(LSOF_FID_TCPTPI);
+            else if (ps)
+                putchar(' ');
+            else
+                putchar('(');
+            (void)printf("QR=%lu", Lf->lts.rq);
+            if (Ffield)
+                putchar(Terminator);
+            ps++;
+        }
+        if (Lf->lts.sqs) {
+            if (Ffield)
+                putchar(LSOF_FID_TCPTPI);
+            else if (ps)
+                putchar(' ');
+            else
+                putchar('(');
+            (void)printf("QS=%lu", Lf->lts.sq);
+            if (Ffield)
+                putchar(Terminator);
+            ps++;
+        }
+    }
+
+    if (Ftcptpi & TCPTPI_FLAGS) {
+        int opt;
+
+        if ((opt = Lf->lts.opt) || Lf->lts.qlims || Lf->lts.rbszs ||
+            Lf->lts.sbszs) {
+            char sep = ' ';
+
+            if (Ffield)
+                sep = LSOF_FID_TCPTPI;
+            else if (!ps)
+                sep = '(';
+            (void)printf("%cSO", sep);
+            ps++;
+            sep = '=';
+
+#if defined(SO_ACCEPTCONN)
+            opt &= ~SO_ACCEPTCONN;
+#endif
+
+#if defined(SO_BROADCAST)
+            if (opt & SO_BROADCAST) {
+                (void)printf("%cBROADCAST", sep);
+                opt &= ~SO_BROADCAST;
+                sep = ',';
+            }
+#endif
+#if defined(SO_DEBUG)
+            if (opt & SO_DEBUG) {
+                (void)printf("%cDEBUG", sep);
+                opt &= ~SO_DEBUG;
+                sep = ',';
+            }
+#endif
+#if defined(SO_DGRAM_ERRIND)
+            if (opt & SO_DGRAM_ERRIND) {
+                (void)printf("%cDGRAM_ERRIND", sep);
+                opt &= ~SO_DGRAM_ERRIND;
+                sep = ',';
+            }
+#endif
+#if defined(SO_DONTROUTE)
+            if (opt & SO_DONTROUTE) {
+                (void)printf("%cDONTROUTE", sep);
+                opt &= ~SO_DONTROUTE;
+                sep = ',';
+            }
+#endif
+#if defined(SO_KEEPALIVE)
+            if (opt & SO_KEEPALIVE) {
+                (void)printf("%cKEEPALIVE", sep);
+                opt &= ~SO_KEEPALIVE;
+                sep = ',';
+            }
+#endif
+#if defined(SO_LINGER)
+            if (opt & SO_LINGER) {
+                (void)printf("%cLINGER", sep);
+                if (Lf->lts.ltm)
+                    (void)printf("=%d", Lf->lts.ltm);
+                opt &= ~SO_LINGER;
+                sep = ',';
+            }
+#endif
+#if defined(SO_OOBINLINE)
+            if (opt & SO_OOBINLINE) {
+                (void)printf("%cOOBINLINE", sep);
+                opt &= ~SO_OOBINLINE;
+                sep = ',';
+            }
+#endif
+
+            if (Lf->lts.qlims) {
+                (void)printf("%cQLIM=%u", sep, Lf->lts.qlim);
+                sep = ',';
+            }
+            if (Lf->lts.rbszs) {
+                (void)printf("%cRCVBUF=%lu", sep, Lf->lts.rbsz);
+                sep = ',';
+            }
+#if defined(SO_REUSEADDR)
+            if (opt & SO_REUSEADDR) {
+                (void)printf("%cREUSEADDR", sep);
+                opt &= ~SO_REUSEADDR;
+                sep = ',';
+            }
+#endif
+            if (Lf->lts.sbszs) {
+                (void)printf("%cSNDBUF=%lu", sep, Lf->lts.sbsz);
+                sep = ',';
+            }
+#if defined(SO_TIMESTAMP)
+            if (opt & SO_TIMESTAMP) {
+                (void)printf("%cTIMESTAMP", sep);
+                opt &= ~SO_TIMESTAMP;
+                sep = ',';
+            }
+#endif
+#if defined(SO_USELOOPBACK)
+            if (opt & SO_USELOOPBACK) {
+                (void)printf("%cUSELOOPBACK", sep);
+                opt &= ~SO_USELOOPBACK;
+                sep = ',';
+            }
+#endif
+            if (opt)
+                (void)printf("%cUNKNOWN=%#x", sep, opt);
+            if (Ffield)
+                putchar(Terminator);
+        }
+    }
+
+    if (Ftcptpi & TCPTPI_FLAGS) {
+        int topt = 0;
+
+        if (topt || Lf->lts.msss) {
+            char sep = ' ';
+
+            if (Ffield)
+                sep = LSOF_FID_TCPTPI;
+            else if (!ps)
+                sep = '(';
+            (void)printf("%cTF", sep);
+            ps++;
+            sep = '=';
+
+            if (Lf->lts.msss) {
+                (void)printf("%cMSS=%lu", sep, Lf->lts.mss);
+                sep = ',';
+            }
+            if (topt)
+                (void)printf("%cUNKNOWN=%#x", sep, topt);
+            if (Ffield)
+                putchar(Terminator);
+        }
+    }
+
+    if (Ftcptpi & TCPTPI_WINDOWS) {
+        if (Lf->lts.rws) {
+            if (Ffield)
+                putchar(LSOF_FID_TCPTPI);
+            else if (ps)
+                putchar(' ');
+            else
+                putchar('(');
+            (void)printf("WR=%lu", Lf->lts.rw);
+            if (Ffield)
+                putchar(Terminator);
+            ps++;
+        }
+        if (Lf->lts.wws) {
+            if (Ffield)
+                putchar(LSOF_FID_TCPTPI);
+            else if (ps)
+                putchar(' ');
+            else
+                putchar('(');
+            (void)printf("WW=%lu", Lf->lts.ww);
+            if (Ffield)
+                putchar(Terminator);
             ps++;
         }
     }
