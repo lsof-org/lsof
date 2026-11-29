@@ -177,7 +177,9 @@ LINUX_TESTS = lib/dialects/linux/tests/case-10-mqueue.bash \
 	lib/dialects/linux/tests/case-20-ux-socket-endpoint-unaccepted.bash \
 	lib/dialects/linux/tests/case-20-ux-socket-path-space.bash \
 	lib/dialects/linux/tests/case-20-unbal-parens.bash
-EXTRA_DIST += $(LINUX_TESTS) lib/dialects/linux/tests/Makefile lib/dialects/linux/tests/case-00-linux-hello.bash
+EXTRA_DIST += $(LINUX_TESTS) lib/dialects/linux/tests/Makefile \
+	lib/dialects/linux/tests/mount-and-mmap.bash \
+	lib/dialects/linux/tests/case-00-linux-hello.bash
 if LINUX
 check_PROGRAMS += lib/dialects/linux/tests/epoll \
 	lib/dialects/linux/tests/eventfd \
