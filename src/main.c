@@ -1646,7 +1646,7 @@ int main(int argc, char *argv[]) {
         /*
          * Check command specifications.
          */
-        if (str->f)
+        if (str->f || str->x)
             continue;
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose) {
