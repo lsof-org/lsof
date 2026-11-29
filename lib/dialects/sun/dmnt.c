@@ -59,14 +59,14 @@ static char *getmntdev(struct lsof_context *ctx, /* context */
     if (!(opte = x2dev(o + l + 1, &s->st_dev)))
         return ((char *)NULL);
 
-#if solaris >= 70000 && L_BITSMAJOR != L_BITSMAJOR32
+#if L_BITSMAJOR != L_BITSMAJOR32
     /*
      * If this is a Solaris 7 system with a 64 bit kernel, convert the 32 bit
      * device number to a 64 bit device number.
      */
     s->st_dev = (((s->st_dev >> L_BITSMINOR32) & L_MAXMAJ32) << L_BITSMINOR) |
                 (s->st_dev & L_MAXMIN32);
-#endif /* solaris>=70000 && L_BITSMAJOR!=L_BITSMAJOR32 */
+#endif /* L_BITSMAJOR != L_BITSMAJOR32 */
 
     s->st_mode = S_IFDIR | 0777;
 
@@ -100,12 +100,6 @@ struct mounts *readmnt(struct lsof_context *ctx) {
     int procfs = 0;
 #endif /* defined(HASPROCFS) */
 
-    unsigned char stat;
-    char *zopt;
-
-#if defined(HASZONES)
-    int zwarn = 0;
-#endif /* definesd(HASZONES) */
 
     if (Lmi || Lmist)
         return (Lmi);
@@ -190,7 +184,6 @@ struct mounts *readmnt(struct lsof_context *ctx) {
 
                                              )))
                 continue;
-            stat = 1;
         } else if (statsafely(ctx, dn, &sb)) {
             if (dopt) {
                 if (!(dopte = getmntdev(ctx, dopt, devl, &sb,
@@ -207,14 +200,7 @@ struct mounts *readmnt(struct lsof_context *ctx) {
                 dopte = (char *)NULL;
             if (!Fwarn) {
 
-#if defined(HASZONES)
-                if ((zopt = hasmntopt(mp, "zone")) && dopte)
-                    zwarn++;
-#else  /* !defined(HASZONES) */
-                zopt = (char *)NULL;
-#endif /* defined(HASZONES) */
-
-                if (!zopt || !dopte) {
+                if (!dopte) {
                     (void)fprintf(stderr, "%s: WARNING: can't stat() ", Pn);
                     safestrprt(mp->mnt_fstype, stderr, 0);
                     (void)fprintf(stderr, " file system ");
@@ -231,9 +217,7 @@ struct mounts *readmnt(struct lsof_context *ctx) {
             }
             if (!dopt)
                 continue;
-            stat = 1;
-        } else
-            stat = 0;
+        }
         /*
          * Allocate and fill a local mount structure.
          */
@@ -253,14 +237,8 @@ struct mounts *readmnt(struct lsof_context *ctx) {
         mtp->inode = (INODETYPE)sb.st_ino;
         mtp->mode = sb.st_mode;
 
-#if solaris >= 80000
         mtp->nlink = sb.st_nlink;
         mtp->size = sb.st_size;
-#endif /* solaris>=80000 */
-
-#if defined(HASMNTSTAT)
-        mtp->stat = stat;
-#endif /* defined(HASMNTSTAT) */
 
 #if defined(HASPROCFS)
         if (strcmp(sb.st_fstype, HASPROCFS) == 0) {
@@ -295,30 +273,9 @@ struct mounts *readmnt(struct lsof_context *ctx) {
         mtp->fs_mode = sb.st_mode;
         Lmi = mtp;
 
-#if defined(HAS_AFS)
-        /*
-         * If an AFS device number hasn't yet been defined, look for it.
-         */
-        if (!AFSdevStat && mtp->dir && strcmp(mtp->dir, "/afs") == 0 &&
-            mtp->fsname && strcmp(mtp->fsname, "AFS") == 0) {
-            AFSdev = mtp->dev;
-            AFSdevStat = 1;
-        }
-#endif /* defined(HAS_AFS) && solaris>=20600 */
     }
     (void)fclose(mfp);
 
-#if defined(HASZONES)
-    /*
-     * If some zone file systems were encountered, issue a warning.
-     */
-    if (!Fwarn && zwarn) {
-        (void)fprintf(stderr, "%s: WARNING: can't stat() %d zone file system%s",
-                      Pn, zwarn, (zwarn == 1) ? "" : "s");
-        (void)fprintf(stderr, "; using dev= option%s\n",
-                      (zwarn == 1) ? "" : "s");
-    }
-#endif /* defined(HASZONES) */
 
     /*
      * Clean up and return local mount info table address.
@@ -327,70 +284,4 @@ struct mounts *readmnt(struct lsof_context *ctx) {
         (void)free((FREE_P *)dn);
     Lmist = 1;
     return (Lmi);
-}
-
-/*
- * readvfs() - read vfs structure
- */
-
-struct l_vfs *readvfs(struct lsof_context *ctx, /* context */
-                      KA_T ka,          /* vfs structure kernel address, if
-                                         * must be read from kernel */
-                      struct vfs *la,   /* local vfs structure address, non-
-                                         * NULL if already read from kernel */
-                      struct vnode *lv) /* local vnode */
-{
-    struct vfs *v, tv;
-    struct l_vfs *vp;
-
-    if (!ka && !la)
-        return ((struct l_vfs *)NULL);
-    for (vp = Lvfs; vp; vp = vp->next) {
-        if (ka == vp->addr)
-            return (vp);
-    }
-    if (!(vp = (struct l_vfs *)malloc(sizeof(struct l_vfs)))) {
-        (void)fprintf(stderr, "%s: PID %d, no space for vfs\n", Pn, Lp->pid);
-        Error(ctx);
-    }
-    vp->dir = (char *)NULL;
-    vp->fsname = (char *)NULL;
-
-#if defined(HASFSINO)
-    vp->fs_ino = 0;
-#endif /* defined(HASFSINO) */
-
-    /*
-     * Read vfs structure from kernel, if necessary.
-     */
-    if (la)
-        v = la;
-    else {
-        v = &tv;
-        if (kread(ctx, (KA_T)ka, (char *)v, sizeof(tv))) {
-            (void)free((FREE_P *)vp);
-            return ((struct l_vfs *)NULL);
-        }
-    }
-
-#if defined(HAS_AFS)
-    /*
-     * Fake the device number for an AFS device.
-     */
-    if (v->vfs_fstype == AFSfstype) {
-        if (!AFSdevStat)
-            (void)readmnt(ctx);
-        v->vfs_dev = AFSdevStat ? AFSdev : 0;
-    }
-#endif /* defined(HAS_AFS) */
-
-    /*
-     * Complete mount information.
-     */
-
-    (void)completevfs(ctx, vp, (dev_t *)&v->vfs_dev);
-    vp->next = Lvfs;
-    vp->addr = ka;
-    Lvfs = vp;
-    return (vp);
 }
