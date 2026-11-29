@@ -145,7 +145,7 @@ enum lsof_error lsof_select_process(struct lsof_context *ctx, char *command,
     char *cp; /* command copy */
     MALLOC_S len;
     struct str_lst *lpt, *str;
-    if (!ctx || ctx->frozen) {
+    if (!ctx || !command || ctx->frozen) {
         return LSOF_ERROR_INVALID_ARGUMENT;
     }
 
