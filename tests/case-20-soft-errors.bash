@@ -99,13 +99,21 @@ import os
 import subprocess
 import sys
 
-with open(os.path.join(sys.argv[2], "file")) as f:
-    result = subprocess.run(
-        [sys.argv[1], "-w", "-a", "-p", str(os.getpid()), "-Ff",
-         "-x", "l", "+D", os.path.join(sys.argv[2], "tree")],
-        capture_output=True, text=True, timeout=5)
-    assert result.returncode in (0, 1), (result.returncode, result.stderr)
-    assert f"f{f.fileno()}\n" in result.stdout, result.stdout
+tree = os.path.join(sys.argv[2], "tree")
+# Exercise hash growth as well as repeated links to already visited directories.
+for i in range(160):
+    os.mkdir(os.path.join(tree, f"dir{i}"))
+    os.symlink(f"dir{i}", os.path.join(tree, f"alias{i}"))
+with open(os.path.join(sys.argv[2], "file")) as f, \
+        open(os.path.join(tree, "dir159", "file"), "w") as nested:
+    for prefix in ([], ["+d", sys.argv[2]]):
+        result = subprocess.run(
+            [sys.argv[1], "-w", "-a", "-p", str(os.getpid()), "-Ff"] +
+            prefix + ["-x", "l", "+D", tree],
+            capture_output=True, text=True, timeout=5)
+        assert result.returncode in (0, 1), (result.returncode, result.stderr)
+        for fd in (f.fileno(), nested.fileno()):
+            assert f"f{fd}\n" in result.stdout, result.stdout
 print("PASS: recursive symlink search terminates and finds linked files")
 PY
     fi
