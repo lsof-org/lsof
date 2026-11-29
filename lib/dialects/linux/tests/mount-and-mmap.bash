@@ -14,7 +14,8 @@ fi
 mkdir /tmp/TEST
 dd if=/dev/zero of=/tmp/ext4.img bs=40MB count=1
 mkfs.ext4 /tmp/ext4.img
-mount --make-private /tmp/ext4.img /tmp/TEST
+mount -o loop /tmp/ext4.img /tmp/TEST
+mount --make-private /tmp/TEST
 
 dd if=/dev/zero of=/tmp/TEST/MMAP bs=2MB count=1
-$TARGET /tmp/TEST/MMAP &
+$TARGET /tmp/TEST/MMAP < /dev/null > /dev/null 2>&1 &

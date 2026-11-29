@@ -25,6 +25,22 @@ jobs:
       run: make check
     - name: make distcheck
       run: make distcheck
+    - name: make check and distcheck (root)
+      # Some Linux tests need to add an IPv6 address and mount an ext4
+      # image.  A user namespace cannot provide the mount privileges, so
+      # run check and distcheck a second time as root.  Restore ownership
+      # afterwards so later steps can run as the original user.
+      run: |
+        set +e
+        sudo make check
+        check_status=$?
+        sudo make distcheck
+        distcheck_status=$?
+        sudo chown -R "$(id -u):$(id -g)" .
+        if [ "$check_status" -ne 0 ]; then
+          exit "$check_status"
+        fi
+        exit "$distcheck_status"
 
   macos:
     runs-on: macos-latest
