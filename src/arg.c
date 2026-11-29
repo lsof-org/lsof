@@ -32,12 +32,24 @@
 #include "cli.h"
 #include "lsof.h"
 #include <limits.h>
+#include <stdint.h>
 
 /*
  * Local definitions
  */
 
 #define CMDRXINCR 32 /* CmdRx[] allocation increment */
+
+struct dir_seen_entry {
+    dev_t dev;
+    INODETYPE ino;
+    int used;
+};
+
+struct dir_seen {
+    struct dir_seen_entry *entries;
+    size_t count, capacity;
+};
 
 /*
  * Local static variables
@@ -858,6 +870,55 @@ static int enter_fd_lst(struct lsof_context *ctx, /* context */
     return (0);
 }
 
+/* Hash both parts of a directory identity, including high inode bits. */
+static size_t dir_hash(dev_t dev, INODETYPE ino) {
+    uint64_t h = (uint64_t)ino ^ ((uint64_t)dev * UINT64_C(0x9e3779b97f4a7c15));
+    h = (h ^ (h >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    h = (h ^ (h >> 27)) * UINT64_C(0x94d049bb133111eb);
+    return (size_t)(h ^ (h >> 31));
+}
+
+/* Record a directory; return 1 if it was already recorded in this search. */
+static int seen_dir(struct lsof_context *ctx, struct dir_seen *seen,
+                    const struct stat *sb) {
+    size_t i, h, capacity;
+    struct dir_seen_entry *entries;
+
+    /* Keep the open-addressed table at most half full. */
+    if (seen->count >= seen->capacity / 2) {
+        capacity = seen->capacity ? seen->capacity * 2 : 128;
+        if (capacity < seen->capacity ||
+            !(entries = calloc(capacity, sizeof(*entries)))) {
+            (void)fprintf(stderr, "%s: no space for directory search hash\n", Pn);
+            Error(ctx);
+        }
+        for (i = 0; i < seen->capacity; i++) {
+            if (!seen->entries[i].used)
+                continue;
+            h = dir_hash(seen->entries[i].dev, seen->entries[i].ino) &
+                (capacity - 1);
+            while (entries[h].used)
+                h = (h + 1) & (capacity - 1);
+            entries[h] = seen->entries[i];
+        }
+        free(seen->entries);
+        seen->entries = entries;
+        seen->capacity = capacity;
+    }
+    h = dir_hash(sb->st_dev, (INODETYPE)sb->st_ino) & (seen->capacity - 1);
+    while (seen->entries[h].used) {
+        if (seen->entries[h].dev == sb->st_dev &&
+            seen->entries[h].ino == (INODETYPE)sb->st_ino)
+            return (1);
+        h = (h + 1) & (seen->capacity - 1);
+    }
+    seen->entries[h].dev = sb->st_dev;
+    seen->entries[h].ino = (INODETYPE)sb->st_ino;
+    seen->entries[h].used = 1;
+    seen->count++;
+    return (0);
+}
+
 /*
  * enter_dir() - enter the files of a directory for searching
  */
@@ -882,6 +943,7 @@ int enter_dir(struct lsof_context *ctx, /* context */
     MALLOC_S fpl = (MALLOC_S)0;
     MALLOC_S fpli = (MALLOC_S)0;
     struct stat sb;
+    struct dir_seen seen = {0};
     /*
      * Check the directory path; reduce symbolic links; stat(2) it; make sure
      * it's really a directory.
@@ -924,6 +986,8 @@ int enter_dir(struct lsof_context *ctx, /* context */
 #endif /* defined(HASSPECDEVD) */
 
     ddev = sb.st_dev;
+    if (descend && (Fxover & XO_SYMLINK))
+        (void)seen_dir(ctx, &seen, &sb);
     /*
      * Stack the directory and record it in Sfile for searching.
      */
@@ -1083,6 +1147,9 @@ int enter_dir(struct lsof_context *ctx, /* context */
                 } else
                     continue;
             }
+            if (seen.capacity && (sb.st_mode & S_IFMT) == S_IFDIR &&
+                seen_dir(ctx, &seen, &sb))
+                continue;
             if (av[0]) {
                 (void)free((FREE_P *)av[0]);
                 av[0] = (char *)NULL;
@@ -1131,6 +1198,7 @@ int enter_dir(struct lsof_context *ctx, /* context */
         (void)free((FREE_P *)Dstk);
         Dstk = (char **)NULL;
     }
+    free(seen.entries);
     if (!fct) {
 
         /*
