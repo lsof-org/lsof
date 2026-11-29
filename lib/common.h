@@ -356,7 +356,12 @@ extern int optind;
 #    endif                              /* defined(HASIPv6) */
 
 #    define MAXDCPATH 4 /* paths in DCpath[] */
-#    define MAXNWAD 100 /* maximum network addresses */
+/*
+ * A host name with a comma-separated port list needs at least one network
+ * address entry per port for each address family.  Allow for the historical
+ * 100-port capacity when a name has one address per family.
+ */
+#    define MAXNWAD 200 /* maximum network addresses */
 
 #    if !defined(MEMMOVE)
 #        define MEMMOVE memmove
