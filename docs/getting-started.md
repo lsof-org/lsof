@@ -102,6 +102,12 @@ If you use RHEL/CentOS/yum-based Linux distros:
 sudo yum install lsof
 ```
 
+If you use SLES/openSUSE/zypper-based Linux distros:
+
+```shell
+sudo zypper install lsof
+```
+
 If you use Arch/pacman-based Linux distros:
 
 ```shell
