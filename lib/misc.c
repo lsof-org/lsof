@@ -119,8 +119,10 @@ void build_Nl(struct lsof_context *ctx,
 void childx(struct lsof_context *ctx) {
     static int at, sx;
     pid_t wpid;
+    struct sigaction saved_alarm;
 
     if (Cpid > 1) {
+        (void)sigaction(SIGALRM, NULL, &saved_alarm);
 
         /*
          * First close the pipes to and from the child.  That should cause the
@@ -145,7 +147,7 @@ void childx(struct lsof_context *ctx) {
                  * warninge have been suppressed) and exit the signal loop.
                  */
                 (void)alarm(0);
-                (void)signal(SIGALRM, SIG_DFL);
+                (void)sigaction(SIGALRM, &saved_alarm, NULL);
                 if (sx < (NCTSIGS - 1))
                     continue;
                 if (!Fwarn)
@@ -167,7 +169,7 @@ void childx(struct lsof_context *ctx) {
             (void)alarm(at);
             wpid = waitpid(Cpid, NULL, 0);
             (void)alarm(0);
-            (void)signal(SIGALRM, SIG_DFL);
+            (void)sigaction(SIGALRM, &saved_alarm, NULL);
             if (wpid == Cpid)
                 break;
         }
@@ -261,6 +263,7 @@ static int doinchild(struct lsof_context *ctx,
                      int rbln)           /* response buffer length */
 {
     int en, rv;
+    struct sigaction saved_alarm;
 
     /*
      * Check reply buffer size.
@@ -276,6 +279,7 @@ static int doinchild(struct lsof_context *ctx,
      * pipes for exchanging information with a child process; start the
      * child process; and perform functions in the child process.
      */
+    (void)sigaction(SIGALRM, NULL, &saved_alarm);
     if (!Fovhd) {
         if (setjmp(Jmp_buf)) {
 
@@ -283,7 +287,7 @@ static int doinchild(struct lsof_context *ctx,
              * Process an alarm that has rung.
              */
             (void)alarm(0);
-            (void)signal(SIGALRM, SIG_DFL);
+            (void)sigaction(SIGALRM, &saved_alarm, NULL);
             (void)childx(ctx);
             errno = ETIMEDOUT;
             return (1);
@@ -424,7 +428,7 @@ static int doinchild(struct lsof_context *ctx,
             read(Pipes[2], (char *)&en, sizeof(en)) != sizeof(en) ||
             read(Pipes[2], rbuf, rbln) != rbln) {
             (void)alarm(0);
-            (void)signal(SIGALRM, SIG_DFL);
+            (void)sigaction(SIGALRM, &saved_alarm, NULL);
             (void)childx(ctx);
             errno = ECHILD;
             return (-1);
@@ -443,7 +447,7 @@ static int doinchild(struct lsof_context *ctx,
      * Function completed, response collected -- complete the operation.
      */
     (void)alarm(0);
-    (void)signal(SIGALRM, SIG_DFL);
+    (void)sigaction(SIGALRM, &saved_alarm, NULL);
     errno = en;
     return (rv);
 }

@@ -40,6 +40,14 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <signal.h>
+
+static volatile sig_atomic_t alarm_received;
+
+static void alarm_handler(int sig) {
+    (void)sig;
+    alarm_received = 1;
+}
 
 int main(int argc, char **argv) {
     struct lsof_result *result;
@@ -66,6 +74,7 @@ int main(int argc, char **argv) {
 
     for (round = 0; round < 3; round++) {
         printf("Testing round %d\n", round);
+        (void)signal(SIGALRM, alarm_handler);
 
         exec_found = 0;
         cwd_found = 0;
@@ -98,6 +107,7 @@ int main(int argc, char **argv) {
             lsof_select_process(ctx, "LTbasic2", 0);
         } else if (round == 1) {
             lsof_select_process_regex(ctx, "/^LTbasic2$/");
+            lsof_avoid_forking(ctx, 1);
         } else if (round == 2) {
             lsof_select_pid(ctx, getpid(), 0);
         }
@@ -161,6 +171,12 @@ int main(int argc, char **argv) {
 
         lsof_free_result(result);
         lsof_destroy(ctx);
+        alarm_received = 0;
+        raise(SIGALRM);
+        if (!alarm_received) {
+            fprintf(stderr, "ERROR!!!  SIGALRM handler was not preserved.\n");
+            status = 1;
+        }
 
         if (!exec_found) {
             fprintf(stderr,
