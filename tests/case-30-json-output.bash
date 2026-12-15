@@ -125,6 +125,25 @@ for mode in ("-J", "-j"):
              else [json.loads(line) for line in output.splitlines()])
     assert all("name" not in f for f in files), (mode, files)
 print("PASS: JSON/JSONL socket endpoints match -Fn and honor field selection")
+
+# Verbose search failures must not contaminate either JSON output format.
+for mode in ("-J", "-j"):
+    for options, diagnostic in (
+        (["-a", "-p", str(os.getpid()), "-c", "LTNoMatch"], "command not located"),
+        (["-a", "-p", str(os.getpid()), "-c", "/^LTNoMatch$/"], "no command found for regex"),
+        (["-p", f"{os.getpid()},2147483647"], "process ID not located"),
+        (["-a", "-p", str(os.getpid()), "-iTCP@127.0.0.2:1"], "Internet address not located"),
+    ):
+        result = subprocess.run([sys.argv[1], "-nP", mode, "-V"] + options,
+                                capture_output=True, text=True, timeout=10)
+        assert result.returncode == 1, (options, result.returncode, result.stderr)
+        assert diagnostic in result.stderr, (options, result.stderr, result.stdout)
+        if mode == "-J":
+            json.loads(result.stdout)
+        else:
+            for line in result.stdout.splitlines():
+                json.loads(line)
+print("PASS: verbose failures go to stderr and preserve JSON/JSONL output")
 PY
 
     exit 0

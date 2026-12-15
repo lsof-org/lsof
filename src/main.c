@@ -128,6 +128,7 @@ int main(int argc, char *argv[]) {
     int version = 0;
     int xover = 0;
     int pr_count = 0;
+    FILE *verbose_fp;
     /** liblsof context */
     struct lsof_context *ctx = NULL;
 
@@ -1641,6 +1642,7 @@ int main(int argc, char *argv[]) {
      */
     (void)childx(ctx);
     rv = LSOF_EXIT_SUCCESS;
+    verbose_fp = (Fjson || Fjsonl) ? stderr : stdout;
     for (str = Cmdl; str; str = str->next) {
 
         /*
@@ -1650,8 +1652,8 @@ int main(int argc, char *argv[]) {
             continue;
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose) {
-            (void)printf("%s: command not located: ", Pn);
-            safestrprt(str->str, stdout, 1);
+            (void)fprintf(verbose_fp, "%s: command not located: ", Pn);
+            safestrprt(str->str, verbose_fp, 1);
         }
     }
     for (i = 0; i < NCmdRxU; i++) {
@@ -1663,8 +1665,8 @@ int main(int argc, char *argv[]) {
             continue;
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose) {
-            (void)printf("%s: no command found for regex: ", Pn);
-            safestrprt(CmdRx[i].exp, stdout, 1);
+            (void)fprintf(verbose_fp, "%s: no command found for regex: ", Pn);
+            safestrprt(CmdRx[i].exp, verbose_fp, 1);
         }
     }
     for (sfp = Sfile; sfp; sfp = sfp->next) {
@@ -1676,9 +1678,9 @@ int main(int argc, char *argv[]) {
             continue;
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose) {
-            (void)printf("%s: no file%s use located: ", Pn,
-                         sfp->type ? "" : " system");
-            safestrprt(sfp->aname, stdout, 1);
+            (void)fprintf(verbose_fp, "%s: no file%s use located: ", Pn,
+                          sfp->type ? "" : " system");
+            safestrprt(sfp->aname, verbose_fp, 1);
         }
     }
 
@@ -1689,8 +1691,8 @@ int main(int argc, char *argv[]) {
     if (Procsrch && !Procfind) {
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose) {
-            (void)printf("%s: no file system use located: ", Pn);
-            safestrprt(Mtprocfs ? Mtprocfs->dir : HASPROCFS, stdout, 1);
+            (void)fprintf(verbose_fp, "%s: no file system use located: ", Pn);
+            safestrprt(Mtprocfs ? Mtprocfs->dir : HASPROCFS, verbose_fp, 1);
         }
     }
     {
@@ -1700,8 +1702,8 @@ int main(int argc, char *argv[]) {
             if (!pfi->f) {
                 rv = LSOF_SEARCH_FAILURE;
                 if (Fverbose) {
-                    (void)printf("%s: no file use located: ", Pn);
-                    safestrprt(pfi->nm, stdout, 1);
+                    (void)fprintf(verbose_fp, "%s: no file use located: ", Pn);
+                    safestrprt(pfi->nm, verbose_fp, 1);
                 }
             }
         }
@@ -1744,8 +1746,9 @@ int main(int argc, char *argv[]) {
             if (!np->f && (cp = np->arg)) {
                 rv = LSOF_SEARCH_FAILURE;
                 if (Fverbose) {
-                    (void)printf("%s: Internet address not located: ", Pn);
-                    safestrprt(cp ? cp : "(unknown)", stdout, 1);
+                    (void)fprintf(verbose_fp,
+                                  "%s: Internet address not located: ", Pn);
+                    safestrprt(cp ? cp : "(unknown)", verbose_fp, 1);
                 }
             }
         }
@@ -1757,7 +1760,7 @@ int main(int argc, char *argv[]) {
          */
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose)
-            (void)printf("%s: no Internet files located\n", Pn);
+            (void)fprintf(verbose_fp, "%s: no Internet files located\n", Pn);
     }
 
 #if defined(HASTCPUDPSTATE)
@@ -1770,8 +1773,8 @@ int main(int argc, char *argv[]) {
             if (TcpStI[i] == 1) {
                 rv = LSOF_SEARCH_FAILURE;
                 if (Fverbose)
-                    (void)printf("%s: TCP state not located: %s\n", Pn,
-                                 TcpSt[i]);
+                    (void)fprintf(verbose_fp, "%s: TCP state not located: %s\n",
+                                  Pn, TcpSt[i]);
             }
         }
     }
@@ -1784,8 +1787,8 @@ int main(int argc, char *argv[]) {
             if (UdpStI[i] == 1) {
                 rv = LSOF_SEARCH_FAILURE;
                 if (Fverbose)
-                    (void)printf("%s: UDP state not located: %s\n", Pn,
-                                 UdpSt[i]);
+                    (void)fprintf(verbose_fp, "%s: UDP state not located: %s\n",
+                                  Pn, UdpSt[i]);
             }
         }
     }
@@ -1798,7 +1801,7 @@ int main(int argc, char *argv[]) {
          */
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose)
-            (void)printf("%s: no NFS files located\n", Pn);
+            (void)fprintf(verbose_fp, "%s: no NFS files located\n", Pn);
     }
     for (i = 0; i < Npid; i++) {
 
@@ -1809,7 +1812,8 @@ int main(int argc, char *argv[]) {
             continue;
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose)
-            (void)printf("%s: process ID not located: %d\n", Pn, Spid[i].i);
+            (void)fprintf(verbose_fp, "%s: process ID not located: %d\n", Pn,
+                          Spid[i].i);
     }
 
 #if defined(HASTASKS)
@@ -1820,7 +1824,7 @@ int main(int argc, char *argv[]) {
          */
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose)
-            (void)printf("%s: no tasks located\n", Pn);
+            (void)fprintf(verbose_fp, "%s: no tasks located\n", Pn);
     }
 #endif /* defined(HASTASKS) */
 
@@ -1835,8 +1839,8 @@ int main(int argc, char *argv[]) {
                 if (!zp->f) {
                     rv = LSOF_SEARCH_FAILURE;
                     if (Fverbose) {
-                        (void)printf("%s: zone not located: ", Pn);
-                        safestrprt(zp->zn, stdout, 1);
+                        (void)fprintf(verbose_fp, "%s: zone not located: ", Pn);
+                        safestrprt(zp->zn, verbose_fp, 1);
                     }
                 }
             }
@@ -1854,8 +1858,8 @@ int main(int argc, char *argv[]) {
             if (!cntxp->f) {
                 rv = LSOF_SEARCH_FAILURE;
                 if (Fverbose) {
-                    (void)printf("%s: context not located: ", Pn);
-                    safestrprt(cntxp->cntx, stdout, 1);
+                    (void)fprintf(verbose_fp, "%s: context not located: ", Pn);
+                    safestrprt(cntxp->cntx, verbose_fp, 1);
                 }
             }
         }
@@ -1871,8 +1875,8 @@ int main(int argc, char *argv[]) {
             continue;
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose)
-            (void)printf("%s: process group ID not located: %d\n", Pn,
-                         Spgid[i].i);
+            (void)fprintf(verbose_fp, "%s: process group ID not located: %d\n",
+                          Pn, Spgid[i].i);
     }
     for (i = 0; i < Nuid; i++) {
 
@@ -1884,12 +1888,12 @@ int main(int argc, char *argv[]) {
         rv = LSOF_SEARCH_FAILURE;
         if (Fverbose) {
             if (Suid[i].lnm) {
-                (void)printf("%s: login name (UID %lu) not located: ", Pn,
-                             (unsigned long)Suid[i].uid);
-                safestrprt(Suid[i].lnm, stdout, 1);
+                (void)fprintf(verbose_fp, "%s: login name (UID %lu) not located: ",
+                              Pn, (unsigned long)Suid[i].uid);
+                safestrprt(Suid[i].lnm, verbose_fp, 1);
             } else
-                (void)printf("%s: user ID not located: %lu\n", Pn,
-                             (unsigned long)Suid[i].uid);
+                (void)fprintf(verbose_fp, "%s: user ID not located: %lu\n", Pn,
+                              (unsigned long)Suid[i].uid);
         }
     }
     if (!rv && rc)
