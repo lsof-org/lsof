@@ -35,121 +35,19 @@
 #if !defined(LSOF_MACHINE_H)
 #    define LSOF_MACHINE_H 1
 
-#    if defined(HAS_LGRP_ROOT_CONFLICT)
-/*
- * <sys/lgrp.h> must be #include'd early on some older Solaris systems at
- * version 9 and Solaris 10 before _KMEMUSER or _KERNEL are defined to avoid
- * a conflict with the use of lgrp_root as an external symbol in <sys/lgrp.h>
- * and a macro in <sys/lgrp_user.h>.
- */
-
-#        include <sys/lgrp.h>
-#    endif /* defined(HAS_LGRP_ROOT_CONFLICT) */
-
-#    if solaris >= 100000
-#        if !defined(HAS_AIO_REQ_STRUCT)
-/*
- * When <sys.aio_req.h> lacks one, define a dummy aio_req structure for
- * Solaris >= 10 systems.
- *
- * If this definition causes compilation errors for <sys/vnode.h>, especially
- * with Solaris 11, it may be necessary to comment out the following structure
- * definition.  I don't know a test that will determine the possibility of
- * compilation errors.
- */
-
-typedef struct aio_req {
-    int dummy;
-} aio_req_t;
-
-#        endif /* !defined(HAS_AIO_REQ_STRUCT) */
-
-/*
- * Include <sys/utsname.h> so it won't be corrupted for 32 bit compilations
- * when _KERNEL is defined for some include files in dlsof.h.
- *
- * Daniel Trinkle identified this requirement.
- */
-
-#        include <sys/utsname.h>
-#    endif /* solaris>=100000 */
-
-#    if solaris >= 20600
-/*
- * <sys/poll.h> must be #include'd for Solaris >= 2.6 while _KMEMUSER is
- * defined.  Since <netdb.h> also #include's <sys/poll.h> and <netdb.h>
- * is #include'd from lsof.h, we must perform some early #include magic
- * here to set things up properly.
- */
-
-#        define _KMEMUSER 1
-#        define __BIT_TYPES_DEFINED__                                          \
-            1 /* work around to keep the BIND                                  \
-               * <sys/bitypes.h> from colliding with                           \
-               * the Solaris <sys/int_types.h> */
-
-#        if defined(HAS_PAD_MUTEX)
-/*
- * Some versions of Solaris 11 need to have the pad_mutex_t typedef defined.
- * However, it is only defined by <sys/mutex.h> when _KERNEL is defined, and
- * doing that causes other difficulties.
- *
- * So <sys/mutex.h> is included here, followed by a copy of its pad_mutex_t
- * typedef, all outside the _KERNEL definition.
- *
- * This brute force work-around was supplied by Carson Gaspar.
- */
-
-#            include <sys/mutex.h>
-typedef struct pad_mutex {
-    kmutex_t pad_mutex;
-#            if defined(_LP64)
-    char pad_pad[64 - sizeof(kmutex_t)];
-#            endif /* defined(_LP64) */
-} pad_mutex_t;
-#        endif /* defined(HAS_PAD_MUTEX) */
-
-#        include <sys/poll.h>
-
-#        if solaris >= 80000
-#            include <sys/wait.h>
-#            include <sys/types32.h>
-#            define _KERNEL 1
-#            include <netinet/in.h>
-#            undef _KERNEL
-#            define ipa_32 s6_ipaddr.ipa_32
-#        endif /* solaris>=80000 */
-
-#    endif /* solaris>=20600 */
-
 /*
  * CAN_USE_CLNT_CREATE is defined for those dialects where RPC clnt_create()
  * can be used to obtain a CLIENT handle in lieu of clnttcp_create().
  */
 
-#    if solaris >= 20501
-#        define CAN_USE_CLNT_CREATE 1
-#    endif /* solaris>=20501 */
+#    define CAN_USE_CLNT_CREATE 1
 
 /*
  * DEVDEV_PATH defines the path to the directory that contains device
  * nodes.
  */
 
-#    if solaris < 100000
-#        define DEVDEV_PATH "/dev"
-#    else /* solaris>=100000 */
-#        define DEVDEV_PATH "/devices"
-#    endif /* solaris<100000 */
-
-/*
- * GET_MAX_FD is defined for those dialects that provide a function other than
- * getdtablesize() to obtain the maximum file descriptor number plus one.
- */
-
-#    if solaris < 20500
-#        define GET_MAX_FD get_max_fd
-#    endif /* solaris<20500 */
+#    define DEVDEV_PATH "/devices"
 
 /*
  * HASAOPT is defined for those dialects that have AFS support; it specifies
@@ -157,7 +55,6 @@ typedef struct pad_mutex {
  * supplied with the -A <path> option.
  */
 
-#    define HASAOPT 1
 
 /*
  * HASBLKDEV is defined for those dialects that want block device information
@@ -165,6 +62,12 @@ typedef struct pad_mutex {
  */
 
 #    define HASBLKDEV 1
+
+/*
+ * Solaris zones are available through psinfo_t.pr_zoneid.
+ */
+
+#    define HASZONES 1
 
 /*
  * HASDCACHE is defined for those dialects that support a device cache
@@ -213,7 +116,6 @@ typedef struct pad_mutex {
  * HASFIFONODE is defined for those dialects that have FIFO nodes.
  */
 
-#    define HASFIFONODE 1
 
 /*
  * HASFSINO is defined for those dialects that have the file system
@@ -238,7 +140,6 @@ typedef struct pad_mutex {
  *   HASNOFSNADDR -- has no file structure node address
  */
 
-#    define HASFSTRUCT 1
 /* #define	FSV_DEFAULT	FSV_? | FSV_? | FSV_? */
 /* #define	HASNOFSADDR	1	has no file structure address */
 /* #define	HASNOFSFLAGS	1	has no file structure flags */
@@ -255,7 +156,6 @@ typedef struct pad_mutex {
  * HASHSNODE is defined for those dialects that have High Sierra nodes.
  */
 
-#    define HASHSNODE 1
 
 /*
  * HASINODE is defined for those dialects that have inodes and wish to
@@ -272,18 +172,10 @@ typedef struct pad_mutex {
 /* #define	HASINTSIGNAL	1 */
 
 /*
- * HASKERNIDCK is defined for those dialects that support the comparison of
- * the build to running kernel identity.
- */
-
-#    define HASKERNIDCK 1
-
-/*
  * HASKOPT is defined for those dialects that support the -k option of
  * reading the kernel's name list from an optional file.
  */
 
-#    define HASKOPT 1
 
 /*
  * HASLFILEADD is defined for those dialects that need additional elements
@@ -303,20 +195,12 @@ typedef struct pad_mutex {
  * private lfile elements are used.
  */
 
-#    if solaris >= 10000 && defined(HAS_V_PATH)
-#        define HASLFILEADD KA_T V_path;
-#        define CLRLFILEADD(lf) (lf)->V_path = (KA_T)NULL;
-#        define SETLFILEADD Lf->V_path = (KA_T)NULL;
-#    endif /* solaris>=10000 && defined(HAS_V_PATH) */
 
 /*
  * HASMNTSTAT indicates the dialect supports the mount stat(2) result option
  * in its l_vfs and mounts structures.
  */
 
-#    if solaris >= 10000 && defined(HAS_V_PATH)
-#        define HASMNTSTAT 1
-#    endif /* solaris>=10000 && defined(HAS_V_PATH) */
 
 /*
  * HASMNTSUP is defined for those dialects that support the mount supplement
@@ -330,34 +214,12 @@ typedef struct pad_mutex {
  * kernel memory from an alternate file.
  */
 
-#    define HASMOPT 1
-
-/*
- * HASNCACHE is defined for those dialects that have a kernel name cache
- * that lsof can search.  A value of 1 directs printname() to prefix the
- * cache value with the file system directory name; 2, avoid the prefix.
- *
- * NCACHELDPFX is a set of C commands to execute before calling ncache_load().
- *
- * NCACHELDSFX is a set of C commands to execute after calling ncache_load().
- */
-
-#    if solaris >= 10000 && defined(HAS_V_PATH)
-/* #define	HASNCACHE	1	*/
-#    else /* solaris<10 || !defined(HAS_V_PATH) */
-#        define HASNCACHE 1
-#    endif /* solaris>=10000 && defined(HAS_V_PATH) */
-
-#    define NCACHELDPFX open_kvm(); /* do before calling ncache_load() */
-
-/* #define	NCACHELDSFX	??? */
 
 /*
  * HASNLIST is defined for those dialects that use nlist() to access
  * kernel symbols.
  */
 
-#    define HASNLIST 1
 
 /*
  * HASPIPEFN is defined for those dialects that have a special function to
@@ -396,9 +258,6 @@ typedef struct pad_mutex {
  * called from print_file().
  */
 
-#    if solaris < 100000
-#        define HASPRINTDEV print_dev
-#    endif /* solaris<100000 */
 
 /* #define	HASPRINTINO	print_ino?	*/
 /* #define	HASPRINTNM	print_nm?	*/
@@ -425,15 +284,6 @@ typedef struct pad_mutex {
  * returns non-zero if it prints a name to stdout.
  */
 
-#    if solaris >= 10000 && defined(HAS_V_PATH)
-#        define HASPRIVNMCACHE print_v_path
-#    else /* solaris<10 || !defined(HAS_V_PATH) */
-#        if defined(HASVXFSRNL)
-#            define HASPRIVNMCACHE print_vxfs_rnl_path
-#        else  /* !defined(HASVXFSRNL) */
-/* #define	HASPRIVNMCACHE	<function name>	*/
-#        endif /* defined(HASVXFSRNL) */
-#    endif     /* solaris>=10000 && defined(HAS_V_PATH) */
 
 /*
  * HASPRIVPRIPP is defined for dialects that have a private function for
@@ -475,7 +325,6 @@ typedef struct pad_mutex {
  * HASRNODE is defined for those dialects that have rnodes.
  */
 
-#    define HASRNODE 1
 
 /*
  * Define HASSECURITY to restrict the listing of all open files to the
@@ -518,7 +367,6 @@ typedef struct pad_mutex {
  * HASSNODE is defined for those dialects that have snodes.
  */
 
-#    define HASSNODE 1
 
 /*
  * HASTASKS is defined for those dialects that have task reporting support.
@@ -531,12 +379,9 @@ typedef struct pad_mutex {
  * on socket options (SO_* symbols), socket states (SS_* symbols) and TCP
  * options.
  */
+#    define HASSOOPT 1
+#    define HASTCPOPT 1
 
-#    if solaris >= 20600
-#        define HASSOOPT 1 /* has socket option information */
-/* #define	HASSOSTATE	1	has socket state information */
-#        define HASTCPOPT 1 /* has TCP options or flags */
-#    endif                  /* solaris>=20600 */
 
 /*
  * Define HASSPECDEVD to be the name of a function that handles the results
@@ -559,25 +404,18 @@ typedef struct pad_mutex {
  * HASSTREAMS is defined for those dialects that support streams.
  */
 
-#    define HASSTREAMS 1
 
 /*
  * HASTCPTPIQ is defined for dialects where it is possible to report the
  * TCP/TPI Recv-Q and Send-Q values produced by netstat.
  */
 
-#    if solaris == 20300 || solaris >= 20500
-#        define HASTCPTPIQ 1
-#    endif /* solaris==20300 || solaris>=20500 */
 
 /*
  * HASTCPTPIW is defined for dialects where it is possible to report the
  * TCP/TPI send and receive window sizes produced by netstat.
  */
 
-#    if solaris == 20300 || solaris >= 20500
-#        define HASTCPTPIW 1
-#    endif /* solaris==20300 || solaris>=20500 */
 
 /*
  * HASTCPUDPSTATE is defined for dialects that have TCP and UDP state
@@ -588,10 +426,16 @@ typedef struct pad_mutex {
 #    define HASTCPUDPSTATE 1
 
 /*
+ * The MIB2 TCP connection table provides queue and window values.
+ */
+
+#    define HASTCPTPIQ 1
+#    define HASTCPTPIW 1
+
+/*
  * HASTMPNODE is defined for those dialects that have tmpnodes.
  */
 
-#    define HASTMPNODE 1
 
 /*
  * HASVNODE is defined for those dialects that use the Sun virtual file system
@@ -599,7 +443,6 @@ typedef struct pad_mutex {
  * R4 usually don't.
  */
 
-#    define HASVNODE 1
 
 /*
  * HASXOPT is defined for those dialects that have an X option.  It
@@ -607,10 +450,6 @@ typedef struct pad_mutex {
  * option's default binary value -- 0 or 1.
  */
 
-#    if solaris >= 10000 && defined(HAS_V_PATH)
-#        define HASXOPT "report deleted paths"
-#        define HASXOPT_VALUE 0
-#    endif /* solaris>=10000 && defined(HAS_V_PATH) */
 
 /*
  * INODETYPE and INODEPSPEC define the internal node number type and its
@@ -620,13 +459,9 @@ typedef struct pad_mutex {
  * These are defined here, because they must be used in dlsof.h.
  */
 
-#    if solaris >= 20501
-#        define INODETYPE unsigned long long
+#    define INODETYPE unsigned long long
 /* inode number internal storage type */
-#        define INODEPSPEC                                                     \
-            "ll" /* INODETYPE printf specification                             \
-                  * modifier */
-#    endif       /* solaris>=20501 */
+#    define INODEPSPEC "ll" /* INODETYPE printf specification modifier */
 
 /*
  * UID_ARG defines the size of a User ID number when it is passed
@@ -656,9 +491,6 @@ typedef struct pad_mutex {
 /* #define	USE_LIB_READMNT			1	   rmnt.c */
 /* #define	USE_LIB_RNAM			1	   rnam.c */
 
-#    if solaris < 90000
-#        define USE_LIB_RNCH 1 /* rnch.c */
-#    endif                     /* solaris<90000 */
 
 /* #define	USE_LIB_RNMH			1	   rnmh.c */
 /* #define	USE_LIB_SNPF			1	   snpf.c */
@@ -678,14 +510,6 @@ typedef struct pad_mutex {
  */
 
 /* #define	WARNINGSTATE	1	warnings are enabled by default */
-
-/*
- * WILLDROPGID is defined for those dialects whose lsof executable runs
- * setgid(not_real_GID) and whose setgid power can be relinquished after
- * the dialect's initialize() function has been executed.
- */
-
-#    define WILLDROPGID 1
 
 /*
  * zeromem is a macro that uses bzero or memset.

@@ -52,6 +52,30 @@ if [ "${naddr:-0}" -lt 2 ]; then
     fi
 fi
 
+hosts_backup=
+restore_hosts() {
+    if [ -n "$hosts_backup" ]; then
+        cat "$hosts_backup" > /etc/hosts
+        rm -f "$hosts_backup"
+    fi
+}
+trap restore_hosts EXIT HUP INT TERM
+
+if [ "${naddr:-0}" -lt 2 ] && [ "$(id -u)" -eq 0 ] && [ -w /etc/hosts ]; then
+    # Make the regression deterministic without relying on external DNS.
+    # The temporary name has two IPv4 addresses; only name resolution is
+    # needed by this test, not connectivity.
+    hosts_backup=$(mktemp) || hosts_backup=
+    if [ -n "$hosts_backup" ] && cp /etc/hosts "$hosts_backup"; then
+        host=lsof-multi-address.test
+        printf '127.0.0.1 %s\n127.0.0.2 %s\n' "$host" "$host" \
+            >> /etc/hosts
+        naddr=$(count_addresses "$host")
+    else
+        restore_hosts
+    fi
+fi
+
 if [ "${naddr:-0}" -lt 2 ]; then
     echo "SKIP: $host resolves to fewer than two addresses" >> "$report"
     exit 77
