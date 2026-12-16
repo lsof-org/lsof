@@ -199,6 +199,13 @@ lib_dialects_linux_tests_mq_open_LDADD = -lrt
 TESTS += $(LINUX_TESTS)
 endif
 
+# Darwin
+DARWIN_TESTS = lib/dialects/darwin/tests/case-10-socket-only.bash
+EXTRA_DIST += $(DARWIN_TESTS)
+if DARWIN
+TESTS += $(DARWIN_TESTS)
+endif
+
 # Testing programs
 TESTS += tests/LTbasic tests/LTbigf tests/LTdnlc tests/LTlock tests/LTnfs tests/LTnlink tests/LTsock tests/LTszoff tests/LTunix
 

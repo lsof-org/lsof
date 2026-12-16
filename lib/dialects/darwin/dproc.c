@@ -499,7 +499,8 @@ retry:
             (void)process_pshm(ctx, pid, fdp->proc_fd);
             break;
         case PROX_FDTYPE_VNODE:
-            (void)process_vnode(ctx, pid, fdp->proc_fd);
+            if (!ckscko)
+                (void)process_vnode(ctx, pid, fdp->proc_fd);
             break;
         case PROX_FDTYPE_NETPOLICY:
             (void)process_netpolicy(ctx, pid, fdp->proc_fd);
@@ -619,7 +620,8 @@ static void process_fileports(struct lsof_context *ctx, /* context */
             (void)process_fileport_pshm(ctx, pid, fpi->proc_fileport);
             break;
         case PROX_FDTYPE_VNODE:
-            (void)process_fileport_vnode(ctx, pid, fpi->proc_fileport);
+            if (!ckscko)
+                (void)process_fileport_vnode(ctx, pid, fpi->proc_fileport);
             break;
         default:
             (void)snpf(Namech, Namechl - 1, "unknown file type: %d",
