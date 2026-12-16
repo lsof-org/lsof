@@ -88,5 +88,34 @@ check_output() {
     # Hard errors must win in either order within one FD list.
     check_output usage -w -d '0,^1,3-1' || exit 1
     check_output usage -w -d '0,3-1,^1' || exit 1
+    # Following directory symlinks must terminate even when they form cycles.
+    if command -v python3 >/dev/null 2>&1; then
+        mkdir "$work/tree" || exit 1
+        ln -s . "$work/tree/back1" || exit 1
+        ln -s . "$work/tree/back2" || exit 1
+        ln -s .. "$work/tree/parent" || exit 1
+        python3 - "$lsof" "$work" <<'PY' || exit 1
+import os
+import subprocess
+import sys
+
+tree = os.path.join(sys.argv[2], "tree")
+# Exercise hash growth as well as repeated links to already visited directories.
+for i in range(160):
+    os.mkdir(os.path.join(tree, f"dir{i}"))
+    os.symlink(f"dir{i}", os.path.join(tree, f"alias{i}"))
+with open(os.path.join(sys.argv[2], "file")) as f, \
+        open(os.path.join(tree, "dir159", "file"), "w") as nested:
+    for prefix in ([], ["+d", sys.argv[2]]):
+        result = subprocess.run(
+            [sys.argv[1], "-w", "-a", "-p", str(os.getpid()), "-Ff"] +
+            prefix + ["-x", "l", "+D", tree],
+            capture_output=True, text=True, timeout=5)
+        assert result.returncode in (0, 1), (result.returncode, result.stderr)
+        for fd in (f.fileno(), nested.fileno()):
+            assert f"f{fd}\n" in result.stdout, result.stdout
+print("PASS: recursive symlink search terminates and finds linked files")
+PY
+    fi
     echo "soft-error argument tests passed"
 } > "$report" 2>&1
